@@ -43,7 +43,7 @@ public class EmailBridge {
         Crypto crypto = Builder.initCrypto();
         NetworkAccess network = null;
         try {
-            network = Builder.buildJavaNetworkAccess(new URL(url), isPublicServer, Optional.empty()).get();
+            network = Builder.buildJavaNetworkAccess(new URL(url), isPublicServer, Optional.empty(), Optional.empty()).get();
         } catch (Exception e) {
             throw new IllegalStateException("Unable to connect to Peergos instance");
         }

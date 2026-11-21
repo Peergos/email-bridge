@@ -12,7 +12,7 @@ public class UploadHelper {
     public static boolean upload(UserContext context, String filename, byte[] data, FileWrapper directory, String path) {
         try {
             directory.uploadOrReplaceFile(filename, new AsyncReader.ArrayBacked(data), data.length
-                    , context.network, context.crypto, l -> {}).get();
+                    , context.network, context.crypto, () -> false, l -> {}).get();
             return true;
         } catch (Exception e) {
             System.err.println("Error uploading to file: " + filename + " to directory:" + path);

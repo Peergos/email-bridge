@@ -9,12 +9,12 @@ import org.simplejavamail.email.EmailBuilder;
 import peergos.email.*;
 import peergos.server.Builder;
 import peergos.server.Main;
-import peergos.server.tests.PeergosNetworkUtils;
 import peergos.server.util.Args;
 import peergos.server.util.Logging;
 import peergos.shared.Crypto;
 import peergos.shared.NetworkAccess;
 import peergos.shared.email.Attachment;
+import peergos.shared.login.mfa.*;
 import peergos.shared.email.EmailClient;
 import peergos.shared.email.EmailMessage;
 import peergos.shared.user.*;
@@ -22,15 +22,18 @@ import peergos.shared.user.fs.SecretLink;
 
 import jakarta.mail.MessagingException;
 import jakarta.mail.internet.MimeMessage;
-import java.net.URL;
+import java.io.IOException;
+import java.net.*;
+import java.nio.file.*;
 import java.time.LocalDateTime;
 import java.util.*;
+import java.util.concurrent.CompletableFuture;
 import java.util.function.Function;
 import java.util.function.Supplier;
 
 public class MockTest {
 
-    private static Args args = peergos.server.tests.UserTests.buildArgs().with("useIPFS", "false").with("enable-gc", "false");
+    private static Args args = buildArgs().with("useIPFS", "false").with("enable-gc", "false");
     private static Random random = new Random();
     private static final Crypto crypto = Main.initCrypto();
     private NetworkAccess network = null;
@@ -41,8 +44,8 @@ public class MockTest {
     private static final boolean isPublicServer = false;
 
     public MockTest() throws Exception{
-        network = Builder.buildJavaNetworkAccess(new URL(url), isPublicServer, Optional.empty()).get();
-        emailBridgeContext = PeergosNetworkUtils.ensureSignedUp(emailBridgeUsername, emailBridgePassword, network, crypto);
+        network = Builder.buildJavaNetworkAccess(new URL(url), isPublicServer, Optional.empty(), Optional.empty()).get();
+        emailBridgeContext = ensureSignedUp(emailBridgeUsername, emailBridgePassword, network, crypto);
     }
 
     @BeforeClass
@@ -67,7 +70,7 @@ public class MockTest {
 
     private Pair<UserContext, SecretLink> createNewEmailUser() {
         String password = "notagoodone";
-        UserContext userContext = PeergosNetworkUtils.ensureSignedUp("a-" + generateUsername(), password,
+        UserContext userContext = ensureSignedUp("a-" + generateUsername(), password,
                 network, crypto);
 
         App emailApp = App.init(userContext, "email").join();
@@ -133,7 +136,7 @@ public class MockTest {
         List<EmailMessage> emailsSent = client.getNewSent().join();
         Assert.assertTrue(emailsSent.size() == 1);
         EmailMessage msg = emailsSent.get(0);
-        client.moveToPrivateSent(msg);
+        client.moveToPrivateSent(msg).join();
         byte[] attachment2 =  client.getAttachment(msg.attachments.get(0).uuid).join();
         String readAttachmentContents = new String(attachment2);
         Assert.assertTrue(attachmentContent.equals(readAttachmentContents));
@@ -175,7 +178,7 @@ public class MockTest {
         Assert.assertTrue("received email", ! incoming.isEmpty());
         EmailMessage msg = incoming.get(0);
         Assert.assertTrue(msg.attachments.size() > 0);
-        client.moveToPrivateInbox(msg);
+        client.moveToPrivateInbox(msg).join();
         byte[] attachment =  client.getAttachment(msg.attachments.get(0).uuid).join();
         String readAttachmentContents = new String(attachment);
         Assert.assertTrue(attachmentContent.equals(readAttachmentContents));
@@ -185,5 +188,49 @@ public class MockTest {
         byte[] data = new byte[length];
         random.nextBytes(data);
         return data;
+    }
+
+    private static UserContext ensureSignedUp(String username, String password, NetworkAccess network, Crypto crypto) {
+        boolean isRegistered = network.isUsernameRegistered(username).join();
+        if (isRegistered)
+            return UserContext.signIn(username, password, MockTest::noMfa, network, crypto).join();
+        return UserContext.signUp(username, password, "", network, crypto).join();
+    }
+
+    private static CompletableFuture<MultiFactorAuthResponse> noMfa(MultiFactorAuthRequest req) {
+        throw new IllegalStateException("Unsupported!");
+    }
+
+    private static Args buildArgs() {
+        try {
+            Path peergosDir = Files.createTempDirectory("peergos");
+            return Args.parse(new String[]{
+                    "-port", Integer.toString(freePort()),
+                    "-proxy-target", "/ip4/127.0.0.1/tcp/" + freePort(),
+                    "-gateway-port", Integer.toString(freePort()),
+                    "-ipfs-api-address", "/ip4/127.0.0.1/tcp/" + freePort(),
+                    "-ipfs-gateway-address", "/ip4/127.0.0.1/tcp/" + freePort(),
+                    "-ipfs-swarm-port", Integer.toString(freePort()),
+                    "-ipfs.metrics.port", Integer.toString(freePort()),
+                    "-admin-usernames", "peergos",
+                    "-log-to-console", "true",
+                    "-enable-gc", "true",
+                    "-gc.period.millis", "60000",
+                    "max-users", "10000",
+                    "max-daily-signups", "20000",
+                    Main.PEERGOS_PATH, peergosDir.toString(),
+                    "peergos.password", "testpassword",
+                    "pki.keygen.password", "testpkipassword",
+                    "pki.keyfile.password", "testpassword",
+            });
+        } catch (IOException e) {
+            throw new RuntimeException(e);
+        }
+    }
+
+    private static int freePort() throws IOException {
+        try (ServerSocket s = new ServerSocket(0)) {
+            return s.getLocalPort();
+        }
     }
 }
