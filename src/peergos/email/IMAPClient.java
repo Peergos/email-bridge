@@ -36,7 +36,7 @@ public class IMAPClient {
             if (!store.hasCapability("IDLE")) {
                 throw new MessagingException("Unable to connect to server for user: " + username);
             }
-            IMAPFolder folder = (IMAPFolder) store.getFolder("Inbox");
+            IMAPFolder folder = findInbox(store);
             if (folder.exists() && !folder.isOpen() && (folder.getType() & Folder.HOLDS_MESSAGES) != 0) {
                 folder.open(Folder.READ_WRITE);
             }
@@ -61,6 +61,18 @@ public class IMAPClient {
             throw new MessagingException("Unable to retrieve emails for user: " + username);
         }
     }
+    // RFC 3501 makes INBOX case-insensitive, but not all servers comply
+    private static IMAPFolder findInbox(IMAPStore store) throws MessagingException {
+        IMAPFolder inbox = (IMAPFolder) store.getFolder("INBOX");
+        if (inbox.exists())
+            return inbox;
+        for (Folder f : store.getDefaultFolder().list("%")) {
+            if (f.getName().equalsIgnoreCase("INBOX"))
+                return (IMAPFolder) f;
+        }
+        return inbox;
+    }
+
     private void close(Store store, Folder folder) {
         try {
             if (folder != null && folder.isOpen()) {
