@@ -65,7 +65,8 @@ public class MockTest {
         public MockIMAPClient() {
             super("", 0);
         }
-        public abstract void retrieveEmails(String username, String password, Function<MimeMessage, Boolean> uploadFunc) throws MessagingException;
+        public abstract void retrieveEmails(String username, String password, Optional<Path> keepRemoteState,
+                                            Function<MimeMessage, Boolean> uploadFunc) throws MessagingException;
     }
 
     private Pair<UserContext, SecretLink> createNewEmailUser() {
@@ -163,13 +164,14 @@ public class MockTest {
         Supplier<String> messageIdSupplier = () -> "<" + Math.abs(random.nextInt(Integer.MAX_VALUE -1)) + "@example.com>";
         EmailRetriever retriever = new EmailRetriever(new MockIMAPClient() {
             @Override
-            public void retrieveEmails(String username, String password, Function<MimeMessage, Boolean> uploadFunc) throws MessagingException {
+            public void retrieveEmails(String username, String password, Optional<Path> keepRemoteState,
+                                       Function<MimeMessage, Boolean> uploadFunc) throws MessagingException {
                 System.out.println("in MockIMAPClient.retrieveEmails");
                 uploadFunc.apply(mimeMessage);
             }
         }, network, crypto);
         retriever.retrieveEmailsFromServer(userContext.username, emailAddress, messageIdSupplier,
-                "imapUsername", "imapPwd", 100, newUser.right);
+                "imapUsername", "imapPwd", Optional.empty(), 100, newUser.right);
 
         App emailApp = App.init(userContext, "email").join();
         EmailClient client = EmailClient.load(emailApp, crypto).join();

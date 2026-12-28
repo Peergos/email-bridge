@@ -82,6 +82,11 @@ public class EmailBridge {
         return accounts;
     }
 
+    private static boolean keepRemote(Map<String, String> account) {
+        Object value = ((Map<String, Object>) (Map) account).get("keepRemote");
+        return value != null && Boolean.parseBoolean(value.toString());
+    }
+
     private static Properties readConfigFile(Path emailBridgeConfigFilePath) {
         Properties props = new Properties();
         if (! emailBridgeConfigFilePath.toFile().exists())
@@ -224,8 +229,12 @@ public class EmailBridge {
                     Map<String, String> props = entry.getValue();
                     int maxNumberOfUnreadEmails = Integer.parseInt(config.getProperty("maxNumberOfUnreadEmails"));
                     SecretLink secretLink = SecretLink.fromLink(props.get("secretLink"));
+                    Optional<Path> keepRemoteState = keepRemote(props) ?
+                            Optional.of(pathToAccountsFile.toAbsolutePath().getParent().resolve("imap-state").resolve(emailAddress + ".properties")) :
+                            Optional.empty();
                     boolean ok = retriever.retrieveEmailsFromServer(props.get("username"), props.get("emailAddress"),
-                            messageIdSupplier, props.get("imapUsername"), props.get("imapPassword"), maxNumberOfUnreadEmails, secretLink);
+                            messageIdSupplier, props.get("imapUsername"), props.get("imapPassword"), keepRemoteState,
+                            maxNumberOfUnreadEmails, secretLink);
                     if (ok) {
                         delayMs = defaultDelayOnFailureMs;
                     } else {

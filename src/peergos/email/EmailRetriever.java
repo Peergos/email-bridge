@@ -13,6 +13,7 @@ import peergos.shared.util.Pair;
 
 import jakarta.mail.MessagingException;
 import jakarta.mail.internet.MimeMessage;
+import java.nio.file.Path;
 import java.util.*;
 import java.util.function.Function;
 import java.util.function.Supplier;
@@ -29,7 +30,8 @@ public class EmailRetriever extends EmailTask {
     }
 
     public boolean retrieveEmailsFromServer(String peergosUsername, String emailAddress, Supplier<String> messageIdSupplier,
-                                            String imapUserame, String imapPassword, int maxNumberOfUnreadEmails, SecretLink secretLink) {
+                                            String imapUserame, String imapPassword, Optional<Path> keepRemoteState,
+                                            int maxNumberOfUnreadEmails, SecretLink secretLink) {
 
         EmailBridgeClient bridge = buildEmailBridgeClient(network, crypto, secretLink, peergosUsername, emailAddress);
         if (bridge == null) {
@@ -59,7 +61,7 @@ public class EmailRetriever extends EmailTask {
             return true;
         };
         try {
-            imapClient.retrieveEmails(imapUserame, imapPassword, upload);
+            imapClient.retrieveEmails(imapUserame, imapPassword, keepRemoteState, upload);
             return true;
         } catch (MessagingException e) {
             System.err.println("Error unable to retrieveEmails");

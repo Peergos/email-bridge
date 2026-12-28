@@ -26,6 +26,8 @@ accounts.json
 
     [{ "username": "test", "secretLink": "", "emailAddress": "", "smtpUsername": "", "smtpPassword": "", "imapUsername": "", "imapPassword": ""}]
 
+Add `"keepRemote": true` to an account to leave its emails on the IMAP server instead of deleting them after import. The bridge then records the last imported message in ~/.email-bridge/imap-state/<emailAddress>.properties and only imports newer messages; on the first run it imports the whole inbox.
+
 config.properties
 
     sendIntervalSeconds: 30
